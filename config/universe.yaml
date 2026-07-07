@@ -1,0 +1,69 @@
+# Sector ETF universe grouped by region.
+#
+# Each region declares:
+#   timezone       IANA tz name used to derive local market open/close runs.
+#   open / close   local clock times (HH:MM, 24h) used only to tag which run
+#                  produced a prediction; scheduling itself is done by cron /
+#                  systemd timers (see scripts/).
+#   sectors        mapping of canonical sector name -> Yahoo Finance ticker.
+#
+# Tickers are validated at startup. Any ticker that fails validation is
+# recorded to the health table and surfaced on the website rather than
+# silently dropped.
+
+regions:
+  US:
+    timezone: America/New_York
+    open: "09:30"
+    close: "16:00"
+    sectors:
+      Technology: XLK
+      Financials: XLF
+      Energy: XLE
+      HealthCare: XLV
+      Industrials: XLI
+      ConsumerStaples: XLP
+      ConsumerDiscretionary: XLY
+      Utilities: XLU
+      Materials: XLB
+      RealEstate: XLRE
+      CommunicationServices: XLC
+
+  EU:
+    timezone: Europe/Berlin
+    open: "09:00"
+    close: "17:30"
+    # iShares STOXX Europe 600 sector UCITS ETFs (Xetra listing, Yahoo `.DE`).
+    # Ticker symbols vary by listing venue and MUST be validated at startup;
+    # prune any that fail validation in the health report.
+    sectors:
+      Technology: EXV3.DE
+      Banks: EXV1.DE
+      HealthCare: EXV4.DE
+      OilAndGas: EXH1.DE
+      Insurance: EXH5.DE
+      Telecommunications: EXV2.DE
+      Utilities: EXH9.DE
+      BasicResources: EXV6.DE
+      FoodAndBeverage: EXH3.DE
+      Industrials: EXH4.DE
+      Retail: EXH8.DE
+
+  CN:
+    timezone: America/New_York  # Global X China sector ETFs are US-listed (NYSE Arca)
+    open: "09:30"
+    close: "16:00"
+    # Global X MSCI China sector ETFs. Some (CHIC/CHIR/CHIU/CHIE) have low AUM
+    # and thin liquidity; keep only what validates cleanly.
+    sectors:
+      Technology: CHIK
+      ConsumerDiscretionary: CHIQ
+      ConsumerStaples: CHIS
+      HealthCare: CHIH
+      Financials: CHIX
+      Energy: CHIE
+      Industrials: CHII
+      Materials: CHIM
+      CommunicationServices: CHIC
+      RealEstate: CHIR
+      Utilities: CHIU

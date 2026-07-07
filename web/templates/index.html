@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- Data updates at each market open/close; refresh hourly for long-lived tabs. -->
+  <meta http-equiv="refresh" content="3600">
+  <title>Sector Ensemble Predictor</title>
+  <style>
+    :root {
+      --bg: #0f1220; --panel: #171b2e; --panel2: #1e2340; --text: #e7e9f3;
+      --muted: #9aa0b5; --border: #2a3050;
+      --lg-up: #16a34a; --sl-up: #4ade80; --neutral: #9aa0b5;
+      --sl-down: #f97316; --lg-down: #dc2626;
+      --warn: #f59e0b; --err: #dc2626;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text);
+      font-family: -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif; }
+    header { padding: 20px 24px; border-bottom: 1px solid var(--border); }
+    h1 { margin: 0; font-size: 20px; }
+    .sub { color: var(--muted); font-size: 13px; margin-top: 4px; }
+    main { padding: 20px 24px; max-width: 1200px; margin: 0 auto; }
+    .banner { padding: 12px 16px; border-radius: 8px; margin-bottom: 18px; font-size: 14px; }
+    .banner.ok { background: rgba(22,163,74,.12); border: 1px solid var(--lg-up); }
+    .banner.bad { background: rgba(220,38,38,.12); border: 1px solid var(--err); }
+    .banner ul { margin: 8px 0 0; padding-left: 18px; }
+    h2 { font-size: 16px; margin: 28px 0 10px; }
+    table { width: 100%; border-collapse: collapse; background: var(--panel);
+      border-radius: 10px; overflow: hidden; }
+    th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid var(--border);
+      font-size: 14px; }
+    th { color: var(--muted); font-weight: 600; background: var(--panel2); }
+    .call { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+    .conf { color: var(--muted); font-size: 12px; }
+    .lg-up { color: var(--lg-up); } .sl-up { color: var(--sl-up); }
+    .neutral { color: var(--neutral); } .sl-down { color: var(--sl-down); }
+    .lg-down { color: var(--lg-down); }
+    details { margin: 0; }
+    summary { cursor: pointer; color: var(--muted); font-size: 12px; }
+    .votes { margin-top: 6px; font-size: 12px; color: var(--muted); }
+    .votes div { padding: 2px 0; }
+    .bar { display: inline-block; height: 8px; background: var(--sl-up);
+      border-radius: 4px; vertical-align: middle; margin-left: 6px; }
+    .muted { color: var(--muted); }
+    .scorecard td, .scorecard th { font-size: 13px; }
+    .best { color: var(--lg-up); font-weight: 600; }
+    footer { padding: 20px 24px; color: var(--muted); font-size: 12px; }
+    code { background: var(--panel2); padding: 1px 5px; border-radius: 4px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Sector Ensemble Predictor</h1>
+    <div class="sub">
+      5-state trend calls across US / EU / China sectors &middot; performance-weighted expert ensemble
+      {% if last_run %}&middot; last run (UTC): {{ last_run }}{% endif %}
+    </div>
+  </header>
+
+  <main>
+    {% if problems %}
+    <div class="banner bad">
+      <strong>Data health warnings ({{ problems|length }})</strong> &mdash; some feeds are stale or failing:
+      <ul>
+        {% for h in problems %}
+        <li><code>{{ h["ticker"] }}</code> ({{ h["label"] }}) &mdash; <b>{{ h["status"] }}</b>:
+          {{ h["detail"] or "no detail" }}
+          {% if h["last_ok_date"] %}<span class="muted">(last good: {{ h["last_ok_date"] }})</span>{% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+    </div>
+    {% else %}
+    <div class="banner ok"><strong>All data feeds healthy.</strong></div>
+    {% endif %}
+
+    {% if not regions %}
+      <p class="muted">No predictions yet. Run the pipeline:
+        <code>python -m src.pipeline.run --mode manual</code></p>
+    {% endif %}
+
+    {% for region in regions %}
+    <h2>{{ region }}</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Sector</th>
+          {% for hz in horizons %}<th>{{ horizon_label[hz] }}</th>{% endfor %}
+          <th>Detail</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for sector, byhz in grid[region].items()|sort %}
+        <tr>
+          <td>{{ sector }}</td>
+          {% for hz in horizons %}
+            {% set cell = byhz.get(hz) %}
+            <td>
+              {% if cell %}
+                <span class="call {{ cell.css }}">{{ cell.arrow }} {{ cell.text }}</span><br>
+                <span class="conf">{{ cell.confidence }}% conf &middot; as of {{ cell.asof }}</span>
+              {% else %}<span class="muted">&mdash;</span>{% endif %}
+            </td>
+          {% endfor %}
+          <td>
+            {% for hz in horizons %}
+              {% set cell = byhz.get(hz) %}
+              {% if cell and cell.votes %}
+              <details>
+                <summary>{{ horizon_label[hz] }} experts</summary>
+                <div class="votes">
+                  {% for v in cell.votes %}
+                  <div>{{ v.expert }} &middot; w={{ v.weight }}%
+                    <span class="bar" style="width: {{ v.weight }}px"></span></div>
+                  {% endfor %}
+                </div>
+              </details>
+              {% endif %}
+            {% endfor %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% endfor %}
+
+    {% if scorecard_rows %}
+    <h2>Walk-forward backtest scorecard{% if bt_run %} <span class="muted" style="font-weight:400;font-size:12px">(run {{ bt_run }})</span>{% endif %}</h2>
+    <table class="scorecard">
+      <thead>
+        <tr>
+          <th>Region / Sector / Horizon</th>
+          <th>Model</th>
+          <th>Balanced acc.</th>
+          <th>Macro F1</th>
+          <th>Trading return / step</th>
+          <th>Test n</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in scorecard_rows %}
+        <tr>
+          <td>{{ row.group }}</td>
+          <td>{{ row.model }}</td>
+          <td>{{ '%.3f'|format(row.balanced_accuracy) if row.balanced_accuracy is not none else '—' }}</td>
+          <td>{{ '%.3f'|format(row.macro_f1) if row.macro_f1 is not none else '—' }}</td>
+          <td>{{ '%.4f'|format(row.trading_return) if row.trading_return is not none else '—' }}</td>
+          <td>{{ row.n_test|int if row.n_test is not none else '—' }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <p class="muted">Compare each <code>ensemble</code> row against <code>baseline_majority</code>
+      and <code>baseline_momentum</code> for the same group; the ensemble is only
+      worthwhile where it beats both.</p>
+    {% endif %}
+  </main>
+
+  <footer>
+    Educational / research project. Not investment advice. Predictions are
+    volatility-normalized trend classifications, not price targets.
+  </footer>
+</body>
+</html>

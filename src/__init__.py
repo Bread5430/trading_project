@@ -1,0 +1,1 @@
+"""Sector Ensemble Predictor package."""

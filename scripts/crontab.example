@@ -1,0 +1,29 @@
+# Sector Ensemble Predictor -- example crontab for a Raspberry Pi 4.
+#
+# Two refreshes per market: once shortly after the local OPEN and once shortly
+# after the local CLOSE. Times below are expressed in the Pi's LOCAL timezone,
+# so set the Pi's timezone (raspi-config) or convert as needed. The examples
+# assume the Pi is set to America/New_York.
+#
+# US + China (Global X China ETFs are US-listed, same session):
+#   Open  ~09:35 ET, Close ~16:05 ET
+# EU (Xetra):
+#   Open  ~03:05 ET (09:05 CET), Close ~11:35 ET (17:35 CET)
+#
+# Install with: crontab scripts/crontab.example
+# Adjust the absolute path below to your checkout.
+
+PROJ=/home/pi/Trading_Proj
+
+# --- US + CN ---
+35 9  * * 1-5 $PROJ/scripts/run_pipeline.sh open  US
+36 9  * * 1-5 $PROJ/scripts/run_pipeline.sh open  CN
+5  16 * * 1-5 $PROJ/scripts/run_pipeline.sh close US
+6  16 * * 1-5 $PROJ/scripts/run_pipeline.sh close CN
+
+# --- EU (times in ET; converts to CET open/close) ---
+5  3  * * 1-5 $PROJ/scripts/run_pipeline.sh open  EU
+35 11 * * 1-5 $PROJ/scripts/run_pipeline.sh close EU
+
+# --- Weekly walk-forward backtest (Sunday 02:00), refreshes the scorecard ---
+0  2  * * 0   $PROJ/scripts/run_backtest.sh

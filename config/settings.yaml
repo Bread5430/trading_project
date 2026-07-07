@@ -1,0 +1,84 @@
+# Global runtime settings.
+
+paths:
+  data_dir: data
+  cache_dir: data/cache
+  models_dir: models
+  db_path: data/app.sqlite
+
+# Prediction horizons in trading days, plus the training lookback used for each.
+# Next-day uses ~1 year; weekly/monthly use a longer window so there are enough
+# (near) non-overlapping samples. All inputs are daily bars only.
+horizons:
+  day:
+    steps: 1
+    lookback_days: 252      # ~1 trading year
+  week:
+    steps: 5
+    lookback_days: 756      # ~3 trading years
+  month:
+    steps: 21
+    lookback_days: 756      # ~3 trading years
+
+# History pulled from Yahoo. Must exceed the largest lookback plus indicator
+# warmup and the forward-label window.
+data:
+  history_period: "5y"
+  min_rows: 260             # refuse to train if fewer clean rows than this
+  cache_ttl_minutes: 60     # reuse cached parquet within this window
+
+# Volatility-normalized 5-state labeling.
+# z = forward_return / (rolling_daily_sigma * sqrt(steps))
+# Class ids: 0 large_down, 1 slight_down, 2 no_change, 3 slight_up, 4 large_up
+labeling:
+  sigma_window: 63          # rolling window (days) for daily-return std
+  cut_points: [-1.5, -0.5, 0.5, 1.5]   # 4 cuts -> 5 states
+
+classes:
+  - large_down
+  - slight_down
+  - no_change
+  - slight_up
+  - large_up
+
+# Signal families -> whether each expert is enabled.
+families:
+  momentum: true
+  trend: true
+  volatility: true
+  mean_reversion: true
+  volume: true              # volume-DERIVED indicators only (OBV/MFI/CMF/AD)
+
+# Model backend: "lightgbm" (preferred) or "histgbdt" (sklearn fallback).
+# "auto" tries lightgbm and falls back automatically.
+model:
+  backend: auto
+  max_threads: 2            # keep small for Raspberry Pi 4
+  persist_models: false     # dump trained experts to models/ (off saves Pi IO)
+  # Shared, deliberately conservative hyperparameters (small data -> regularize).
+  n_estimators: 200
+  learning_rate: 0.05
+  max_depth: 3
+  min_samples_leaf: 20
+  subsample: 0.8
+
+# Cross-sectional pooling: train one model per (family, horizon) across all
+# sectors in a region, using one-hot sector identity as a feature. Increases
+# effective sample size and reduces model count on the Pi.
+pool_by_region: true
+
+# Performance-weighted aggregation.
+ensemble:
+  score: log_loss           # "log_loss" or "balanced_accuracy"
+  half_life: 20             # EW half-life (in scored predictions) for skill
+  eta: 2.0                  # temperature for weight = softmax(eta * skill)
+  min_weight: 0.02          # floor so no expert is fully silenced
+
+# Walk-forward backtest.
+backtest:
+  n_splits: 5
+  test_size: 42             # ~2 months per test fold
+  embargo_extra: 2          # extra embargo days added to the horizon window
+
+# Retrain cadence: "daily" or "weekly" (weekly saves Pi cycles).
+retrain: daily

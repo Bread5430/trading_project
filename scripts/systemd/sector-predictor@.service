@@ -1,0 +1,17 @@
+# Templated oneshot service. Instance name encodes "<mode>-<region>", e.g.
+#   systemctl start sector-predictor@open-US.service
+# Requires an accompanying timer (see sector-predictor-*.timer examples) or
+# call from another scheduler. Split the instance on '-' in ExecStart.
+[Unit]
+Description=Sector Ensemble Predictor run (%i)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=pi
+WorkingDirectory=/home/pi/Trading_Proj
+# %i is "<mode>-<region>"; use a small shell to split it.
+ExecStart=/bin/bash -lc 'M=$(echo %i | cut -d- -f1); R=$(echo %i | cut -d- -f2); /home/pi/Trading_Proj/scripts/run_pipeline.sh "$M" "$R"'
+Nice=10
+IOSchedulingClass=idle
