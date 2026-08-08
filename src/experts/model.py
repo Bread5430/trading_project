@@ -107,9 +107,12 @@ class Expert:
             return self
 
         self.model = self._build()
-        Xv = X.to_numpy(dtype="float64")
-        # LightGBM handles NaN natively; sklearn HistGBDT does too.
-        self.model.fit(Xv, y)
+        # Keep X as a named DataFrame (both LightGBM and sklearn HistGBDT handle
+        # NaN natively). Passing named frames to BOTH fit and predict keeps the
+        # feature-name metadata consistent and avoids sklearn/LightGBM's
+        # "X does not have valid feature names" warning.
+        Xdf = X[self.feature_names].astype("float64")
+        self.model.fit(Xdf, y)
         self.classes_ = np.asarray(self.model.classes_).astype(int)
         return self
 
@@ -123,8 +126,10 @@ class Expert:
                 base = np.full(self.cfg.n_classes, 1.0 / self.cfg.n_classes)
             return np.tile(base, (n, 1))
 
-        Xv = X[self.feature_names].to_numpy(dtype="float64")
-        raw = self.model.predict_proba(Xv)
+        # Reindex to the exact training columns/order as a named DataFrame so
+        # feature-name metadata matches what the model was fitted with.
+        Xdf = X.reindex(columns=self.feature_names).astype("float64")
+        raw = self.model.predict_proba(Xdf)
 
         # Re-index columns to the full fixed class set (0..n_classes-1).
         out = np.zeros((n, self.cfg.n_classes), dtype="float64")
